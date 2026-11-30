@@ -1,5 +1,7 @@
 import * as THREE from 'three/webgpu'
-import { color, mix, positionLocal, sin, time } from 'three/tsl'
+import { float, mix, mx_noise_float, pass, screenUV, smoothstep, time, uniform, vec2, vec3, vec4 } from 'three/tsl'
+import { createSc01 } from './sc01.js'
+import { sectionProgress } from './scroll.js'
 
 /**
  * Zet de achtergrondscène op in het gegeven canvas.
@@ -11,24 +13,23 @@ export function createScene(canvas) {
   renderer.setSize(window.innerWidth, window.innerHeight, false)
 
   const scene = new THREE.Scene()
-  scene.background = new THREE.Color(0x05070a)
+  scene.background = new THREE.Color(0x030303)
 
-  const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100)
-  camera.position.set(0, 0, 6)
+  const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.05, 200)
+  scene.add(camera)
 
-  // TSL-materiaal: kleurverloop dat langs het object meebeweegt in de tijd
-  const material = new THREE.MeshStandardNodeMaterial({ roughness: 0.4, metalness: 0.2 })
-  const wave = sin(positionLocal.y.mul(3).add(time.mul(1.5))).mul(0.5).add(0.5)
-  material.colorNode = mix(color(0x1b2a41), color(0xd4a35a), wave)
+  const sc01 = createSc01(scene)
 
-  const geometry = new THREE.TorusKnotGeometry(1, 0.32, 200, 32)
-  const mesh = new THREE.Mesh(geometry, material)
-  scene.add(mesh)
-
-  scene.add(new THREE.AmbientLight(0xffffff, 0.4))
-  const light = new THREE.DirectionalLight(0xffffff, 2)
-  light.position.set(3, 4, 5)
-  scene.add(light)
+  // Filmlook in TSL: korrel, vignet, bliksemflits en uitfaden naar de volgende scène
+  const flash = uniform(0)
+  const fade = uniform(0)
+  const scenePass = pass(scene, camera)
+  const vignette = float(1).sub(smoothstep(0.25, 0.8, screenUV.sub(0.5).length())).mul(0.8).add(0.2)
+  const grain = mx_noise_float(vec3(screenUV.mul(vec2(900, 520)), time.mul(24))).mul(0.045)
+  const graded = scenePass.rgb.mul(vignette).add(grain)
+  const flashed = mix(graded, vec3(0.95, 0.96, 1), flash.pow(3).mul(0.5)) // witte pop enkel op de piek; de flanken tonen de door bliksem verlichte balie
+  const pipeline = new THREE.RenderPipeline(renderer)
+  pipeline.outputNode = vec4(flashed.mul(float(1).sub(fade)), 1)
 
   const timer = new THREE.Timer()
 
@@ -41,10 +42,14 @@ export function createScene(canvas) {
 
   renderer.setAnimationLoop((timestamp) => {
     timer.update(timestamp)
-    const delta = timer.getDelta()
-    mesh.rotation.x += delta * 0.3
-    mesh.rotation.y += delta * 0.5
-    renderer.render(scene, camera)
+    const el = document.getElementById('sc01')
+    sc01.group.visible = !!el
+    if (el) {
+      flash.value = sc01.update(sectionProgress(el), timer.getElapsed(), camera)
+      // Zodra #sc01 wegscrolt, vloeiend naar zwart richting #sc02
+      fade.value = Math.min(Math.max(1 - el.getBoundingClientRect().bottom / window.innerHeight, 0), 1)
+    }
+    pipeline.render()
   })
 
   return {
@@ -52,8 +57,8 @@ export function createScene(canvas) {
       renderer.setAnimationLoop(null)
       window.removeEventListener('resize', onResize)
       timer.dispose()
-      geometry.dispose()
-      material.dispose()
+      sc01.dispose()
+      pipeline.dispose()
       renderer.dispose()
     },
   }

@@ -1,3 +1,11 @@
+:root {
+  --black: #030303;
+  --grey: #3a3a3d;
+  --paper: #e8e4da;
+  --red: #b3141b;
+  --font-type: 'Special Elite', 'Courier New', monospace;
+}
+
 *,
 *::before,
 *::after {
@@ -7,7 +15,16 @@
 html,
 body {
   margin: 0;
-  background: #05070a;
-  color: #e8e4da;
-  font-family: system-ui, sans-serif;
+  background: var(--black);
+  color: var(--paper);
+  font-family: var(--font-type);
+}
+
+/* Scrollen blijft werken, maar zonder zichtbare scrollbar */
+html {
+  scrollbar-width: none;
+}
+
+html::-webkit-scrollbar {
+  display: none;
 }
