@@ -27,6 +27,8 @@ export const AISLE_X = 0.55
 /**
  * De cabine van Flight 305, gedeeld door SC 02 en SC 03.
  * dusk (0–1) maakt de lucht in de raampjes donker; cityTurn (radialen) draait de stadslichtjes eronder.
+ * landing (0–1) vervangt de stad door de landingsbaan; runwayPos/runwaySpeed laten de baanlichten voorbijschuiven; rain zet regen op het raam.
+ * reset() zet alles terug wat SC 03 verandert, zodat terugscrollen naar SC 02 altijd klopt.
  */
 export function createCabin(group, track) {
   const std = (hex, roughness = 0.85) => track(new THREE.MeshStandardNodeMaterial({ color: hex, roughness }))
@@ -66,7 +68,8 @@ export function createCabin(group, track) {
   // SC 03: de nacht valt en onder het toestel draaien de lichtjes van Seattle rond (het toestel cirkelt)
   const dusk = uniform(0)
   const cityTurn = uniform(0)
-  const rel = vec2(wz.add(0.25), wy.add(1.8)) // draaipunt ver onder het raam
+  const landing = uniform(0)
+  const rel = vec2(wz.add(0.25), wy.add(1.8).sub(landing.mul(0.15))) // draaipunt ver onder het raam; schuift omhoog bij het dalen
   const turned = vec2(rel.x.mul(cos(cityTurn)).sub(rel.y.mul(sin(cityTurn))), rel.x.mul(sin(cityTurn)).add(rel.y.mul(cos(cityTurn))))
   const grid = turned.mul(75)
   const cell = floor(grid)
@@ -77,7 +80,28 @@ export function createCabin(group, track) {
   const glow = mx_noise_float(vec3(turned.mul(6), 0)).mul(0.5).add(0.5).mul(color(0x3a2614)).mul(0.5) // oranje schijnsel van de stad
   const city = color(0xffd9a0).mul(float(1).sub(smoothstep(0.03, 0.12, spot))).mul(step(rnd2, dusk.mul(0.55))).mul(rnd.mul(1.4).add(0.4))
     .add(glow).mul(below).mul(dusk.mul(1.6))
-  const view = sky.mul(mix(float(1), float(0.06), dusk)).add(city)
+  // SC 03 · 3B: landingsbaan met randlichten in twee rijen (de dichte rij schuift sneller: parallax), natte tarmac en regen
+  const runwayPos = uniform(0)
+  const runwaySpeed = uniform(0)
+  const rain = uniform(0)
+  const runwayRow = (rowY, spacing, parallax, radius) => {
+    const u = wz.add(runwayPos.mul(parallax)).div(spacing)
+    const dz = fract(u).sub(0.5).mul(spacing).div(runwaySpeed.mul(parallax).mul(3).add(1)) // uitgerekt bij snelheid
+    const lamp = float(1).sub(smoothstep(radius * 0.4, radius, length(vec2(dz, wy.sub(rowY)))))
+    const glint = float(1).sub(smoothstep(radius * 0.4, radius, length(vec2(dz, wy.sub(rowY - radius * 2.5).div(5))))).mul(rain).mul(0.35) // weerkaatsing op het natte asfalt
+    const isRed = step(0.86, fract(sin(floor(u).mul(78.233)).mul(43758.5453))) // af en toe een rood eindlicht
+    return mix(color(0xf2eee4), color(0xb3141b), isRed).mul(lamp.add(glint))
+  }
+  const terminal = color(0xffd9a0).mul(float(1).sub(smoothstep(0.0015, 0.003, abs(wy.sub(1.197)))))
+    .mul(step(0.65, fract(sin(floor(wz.add(runwayPos.mul(0.15)).mul(90)).mul(12.9898)).mul(43758.5453)))).mul(0.6) // terminal, ver weg
+  const tarmac = color(0x0b0c0e).mul(below).add(mx_noise_float(vec3(wz.mul(30), wy.mul(200), 0)).mul(0.5).add(0.5).mul(rain).mul(0.025).mul(below))
+  const airport = tarmac.add(runwayRow(1.17, 0.05, 1, 0.006)).add(runwayRow(1.1, 0.12, 2.2, 0.008)).add(terminal)
+  const col = floor(wz.mul(120))
+  const colRnd = fract(sin(col.mul(12.9898)).mul(43758.5453))
+  const fall = fract(wy.mul(2.5).add(time.mul(colRnd.mul(0.8).add(0.4))).add(colRnd.mul(7)))
+  const drops = step(0.55, colRnd).mul(float(1).sub(smoothstep(0.1, 0.4, abs(fract(wz.mul(120)).sub(0.5))))).mul(smoothstep(0.75, 0.9, fall)).mul(step(fall, 0.92)) // korte druppelsporen
+  const view = sky.mul(mix(float(1), float(0.06), dusk)).add(city.mul(float(1).sub(landing))).add(airport.mul(landing))
+    .add(color(0x9aa0a8).mul(drops).mul(rain).mul(0.22))
 
   const wallMat = std(0x3a3a3f, 0.7)
   wallMat.colorNode = mix(mix(color(0x3a3a3f), color(0x55565c), winRim), color(0x050505), winMask)
@@ -89,10 +113,15 @@ export function createCabin(group, track) {
   box(3.8, 2.2, 0.1, std(0x2e2f33), AISLE_X, 1.1, -10.15)
   const curtain = box(0.7, 1.9, 0.04, std(0x4a1a1c, 0.95), AISLE_X, 0.95, -10.08)
   box(0.42, 0.12, 0.03, basic(0xd8d4ca), AISLE_X, 2.02, -10.08)
-  box(3.8, 2.2, 0.1, std(0x2e2f33), AISLE_X, 1.1, 2.6)
+  // Achterwand met deuropening naar de achtertrap van de 727 (in SC 02 en 3A niet in beeld)
+  const rearMat = std(0x2e2f33)
+  box(1.55, 2.2, 0.1, rearMat, -0.575, 1.1, 2.6)
+  box(1.55, 2.2, 0.1, rearMat, 1.675, 1.1, 2.6)
+  box(0.7, 0.3, 0.1, rearMat, AISLE_X, 2.05, 2.6)
+  box(0.9, 2.2, 1.2, basic(0x050505), AISLE_X, 1.1, 3.25) // donkere trapopgang
 
   // Lichtstrook in het plafond en leeslampjes onder de vakken
-  box(0.24, 0.02, 12.6, basic(0xe6dccb), AISLE_X, 2.14, -3.8)
+  const strip = box(0.24, 0.02, 12.6, basic(0xe6dccb), AISLE_X, 2.14, -3.8)
   const cabinLights = [0.6, -2.2, -5, -7.8].map((z) => {
     const light = new THREE.PointLight(0xffe2bf, 0, 0, 2)
     light.position.set(AISLE_X, 2.0, z)
@@ -133,5 +162,11 @@ export function createCabin(group, track) {
   })
   group.add(headMesh)
 
-  return { cabinLights, ambient, curtain, dusk, cityTurn }
+  function reset() {
+    curtain.rotation.z = 0
+    dusk.value = cityTurn.value = landing.value = runwayPos.value = runwaySpeed.value = rain.value = 0
+    strip.material.color.setHex(0xe6dccb)
+  }
+
+  return { cabinLights, ambient, curtain, strip, dusk, cityTurn, landing, runwayPos, runwaySpeed, rain, reset }
 }
