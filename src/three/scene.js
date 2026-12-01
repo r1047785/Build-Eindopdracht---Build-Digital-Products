@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu'
 import { float, mix, mx_noise_float, pass, screenUV, smoothstep, time, uniform, vec2, vec3, vec4 } from 'three/tsl'
 import { createSc01 } from './sc01.js'
 import { createSc02 } from './sc02.js'
+import { createSc03 } from './sc03.js'
 import { sectionProgress } from './scroll.js'
 
 const clamp01 = (v) => Math.min(Math.max(v, 0), 1)
@@ -23,6 +24,7 @@ export function createScene(canvas) {
 
   const sc01 = createSc01(scene)
   const sc02 = createSc02(scene)
+  const sc03 = createSc03(scene, sc02.rig)
 
   // Filmlook in TSL: korrel, vignet, bliksemflits, rode alarmtint en faden tussen scènes
   const flash = uniform(0)
@@ -51,22 +53,30 @@ export function createScene(canvas) {
     const vh = window.innerHeight
     const el1 = document.getElementById('sc01')
     const el2 = document.getElementById('sc02')
+    const el3 = document.getElementById('sc03')
     const rect2 = el2?.getBoundingClientRect()
-    const onSc02 = !!rect2 && rect2.top <= 0 // SC 02 neemt over zodra #sc02 de bovenkant raakt
-    sc01.group.visible = !!el1 && !onSc02
-    sc02.group.visible = onSc02
+    const rect3 = el3?.getBoundingClientRect()
+    const onSc03 = !!rect3 && rect3.top <= 0 // 3A neemt over op exact het eindbeeld van SC 02
+    const onSc02 = !onSc03 && !!rect2 && rect2.top <= 0 // SC 02 neemt over zodra #sc02 de bovenkant raakt
+    sc01.group.visible = !!el1 && !onSc02 && !onSc03
+    sc02.group.visible = onSc02 || onSc03 // de cabine loopt door in 3A
+    sc03.group.visible = onSc03
     flash.value = 0
     alarm.value = 0
+    fade.value = 0
+    camera.fov = 45 // 3A zoomt in; elke andere scène begint weer op 45
+    camera.updateProjectionMatrix()
     if (sc01.group.visible) {
       flash.value = sc01.update(sectionProgress(el1), timer.getElapsed(), camera)
       // Zodra #sc01 wegscrolt, vloeiend naar zwart richting #sc02
       fade.value = clamp01(1 - el1.getBoundingClientRect().bottom / vh)
     } else if (onSc02) {
       alarm.value = sc02.update(sectionProgress(el2), timer.getElapsed(), camera)
-      // Uit het zwart opkomen over de eerste halve schermhoogte, aan het eind weer naar zwart
-      const fadeIn = clamp01(-rect2.top / (vh * 0.5))
-      const fadeOut = clamp01(1 - rect2.bottom / vh)
-      fade.value = 1 - fadeIn * (1 - fadeOut)
+      // Uit het zwart opkomen over de eerste halve schermhoogte; geen fade aan het eind, 3A loopt door
+      fade.value = 1 - clamp01(-rect2.top / (vh * 0.5))
+    } else if (onSc03) {
+      sc02.update(1, timer.getElapsed(), camera)
+      alarm.value = sc03.update(sectionProgress(el3), timer.getElapsed(), camera)
     }
     pipeline.render()
   })
@@ -78,6 +88,7 @@ export function createScene(canvas) {
       timer.dispose()
       sc01.dispose()
       sc02.dispose()
+      sc03.dispose()
       pipeline.dispose()
       renderer.dispose()
     },

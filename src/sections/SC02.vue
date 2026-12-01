@@ -10,10 +10,10 @@ const LINES = [
   { text: 'Ze stopt het ongelezen weg.', from: 0.44, to: 0.48, until: 0.52, kind: 'sub' },
   { text: '"Miss, you\'d better look at that note. I have a bomb."', from: 0.52, to: 0.6, until: 0.65, kind: 'sub' },
   { text: 'Je opent de koffer. Draden. Rode staven.', from: 0.66, to: 0.72, until: 0.77, kind: 'sub' },
-  { text: 'JOUW EISEN', from: 0.77, to: 0.79, until: Infinity, kind: 'demand label' },
-  { text: '$200.000 in Amerikaanse bankbiljetten.', from: 0.79, to: 0.84, until: Infinity, kind: 'demand' },
-  { text: 'Vier parachutes.', from: 0.85, to: 0.88, until: Infinity, kind: 'demand' },
-  { text: 'Een tankwagen klaar in Seattle.', from: 0.89, to: 0.94, until: Infinity, kind: 'demand' },
+  { text: 'JOUW EISEN', from: 0.77, to: 0.79, until: 1, kind: 'demand label' },
+  { text: '$200.000 in Amerikaanse bankbiljetten.', from: 0.79, to: 0.84, until: 1, kind: 'demand' },
+  { text: 'Vier parachutes.', from: 0.85, to: 0.88, until: 1, kind: 'demand' },
+  { text: 'Een tankwagen klaar in Seattle.', from: 0.89, to: 0.94, until: 1, kind: 'demand' },
 ]
 
 const section = ref(null)
