@@ -3,6 +3,7 @@ import { float, mix, mx_noise_float, pass, screenUV, smoothstep, time, uniform, 
 import { createSc01 } from './sc01.js'
 import { createSc02 } from './sc02.js'
 import { createSc03 } from './sc03.js'
+import { createSc03b } from './sc03b.js'
 import { sectionProgress } from './scroll.js'
 
 const clamp01 = (v) => Math.min(Math.max(v, 0), 1)
@@ -25,6 +26,7 @@ export function createScene(canvas) {
   const sc01 = createSc01(scene)
   const sc02 = createSc02(scene)
   const sc03 = createSc03(scene, sc02.rig)
+  const sc03b = createSc03b(scene, sc02.rig)
 
   // Filmlook in TSL: korrel, vignet, bliksemflits, rode alarmtint en faden tussen scènes
   const flash = uniform(0)
@@ -55,12 +57,16 @@ export function createScene(canvas) {
     const el2 = document.getElementById('sc02')
     const el3 = document.getElementById('sc03')
     const rect2 = el2?.getBoundingClientRect()
+    const el3b = document.getElementById('sc03b')
     const rect3 = el3?.getBoundingClientRect()
-    const onSc03 = !!rect3 && rect3.top <= 0 // 3A neemt over op exact het eindbeeld van SC 02
-    const onSc02 = !onSc03 && !!rect2 && rect2.top <= 0 // SC 02 neemt over zodra #sc02 de bovenkant raakt
-    sc01.group.visible = !!el1 && !onSc02 && !onSc03
-    sc02.group.visible = onSc02 || onSc03 // de cabine loopt door in 3A
-    sc03.group.visible = onSc03
+    const rect3b = el3b?.getBoundingClientRect()
+    const onSc03b = !!rect3b && rect3b.top <= 0 // 3B neemt over op exact het eindbeeld van 3A
+    const onSc03 = !onSc03b && !!rect3 && rect3.top <= 0 // 3A neemt over op exact het eindbeeld van SC 02
+    const onSc02 = !onSc03 && !onSc03b && !!rect2 && rect2.top <= 0 // SC 02 neemt over zodra #sc02 de bovenkant raakt
+    sc01.group.visible = !!el1 && !onSc02 && !onSc03 && !onSc03b
+    sc02.group.visible = onSc02 || onSc03 || onSc03b // de cabine loopt door in 3A en 3B
+    sc03.group.visible = onSc03 || onSc03b
+    sc03b.group.visible = onSc03b
     flash.value = 0
     alarm.value = 0
     fade.value = 0
@@ -77,6 +83,10 @@ export function createScene(canvas) {
     } else if (onSc03) {
       sc02.update(1, timer.getElapsed(), camera)
       alarm.value = sc03.update(sectionProgress(el3), timer.getElapsed(), camera)
+    } else if (onSc03b) {
+      sc02.update(1, timer.getElapsed(), camera)
+      sc03.update(1, timer.getElapsed(), camera)
+      alarm.value = sc03b.update(sectionProgress(el3b), timer.getElapsed(), camera)
     }
     pipeline.render()
   })
@@ -89,6 +99,7 @@ export function createScene(canvas) {
       sc01.dispose()
       sc02.dispose()
       sc03.dispose()
+      sc03b.dispose()
       pipeline.dispose()
       renderer.dispose()
     },
