@@ -13,7 +13,7 @@ const LINES = [
     text: '"Ladies and gentlemen, this is your captain… een klein technisch probleem. We blijven even rondcirkelen boven Seattle."',
     from: 0.3, to: 0.42, until: 0.5, kind: 'sub',
   },
-  { text: 'De passagiers weten van niets. Alleen jij weet het.', from: 0.62, to: 0.72, kind: 'sub' },
+  { text: 'De passagiers weten van niets. Alleen jij weet het.', from: 0.62, to: 0.72, until: 1, kind: 'sub' }, // bij 1 neemt SC03B.vue over
 ]
 
 const section = ref(null)
@@ -37,6 +37,7 @@ const clock = computed(() => {
   const p = progress.value
   const minutes = Math.round(15 * 60 + 15 + 135 * clamp01((p - 0.45) / 0.55))
   const text = `3A · ${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
+  if (p >= 1) return '' // bij 1 neemt SC03B.vue de klok over
   return text.slice(0, Math.ceil(text.length * clamp01(p / 0.04)))
 })
 

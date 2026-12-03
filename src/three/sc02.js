@@ -95,41 +95,45 @@ export function createSc02(scene) {
   redLight.position.set(0, CASE_Y + 0.25, -0.22)
   group.add(redLight)
 
-  // --- Stewardess: rok, jasje, rode sjaal, haar in een knot ---
+  // --- Stewardess: rok, jasje, rode sjaal, haar in een knot. Hetzelfde model dient later voor Mucklow (3B) ---
   const suitMat = std(0x25303f, 0.8)
   const skinMat = std(0x8f857d, 0.75)
-  const hairMat = std(0x2a1d14, 0.9)
-  const stew = new THREE.Group()
-  for (const x of [-0.07, 0.07]) box(0.075, 0.5, 0.08, std(0x6b625c, 0.6), x, 0.25, 0, stew) // benen in nylon
-  const skirt = new THREE.Mesh(track(new THREE.CylinderGeometry(0.15, 0.19, 0.42, 16)), suitMat)
-  skirt.position.y = 0.7
-  stew.add(skirt)
-  box(0.34, 0.5, 0.2, suitMat, 0, 1.15, 0, stew) // jasje
-  box(0.16, 0.06, 0.04, std(RED, 0.6), 0, 1.38, 0.09, stew) // sjaaltje
-  box(0.07, 0.08, 0.07, skinMat, 0, 1.44, 0, stew) // nek
-  const stewHead = new THREE.Group()
-  stewHead.position.set(0, 1.56, 0)
-  const stewFace = new THREE.Mesh(track(new THREE.SphereGeometry(0.1, 20, 14)), skinMat)
-  stewFace.scale.set(1, 1.15, 1)
-  const hair = new THREE.Mesh(track(new THREE.SphereGeometry(0.108, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.55)), hairMat)
-  hair.position.set(0, 0.015, -0.01)
-  hair.rotation.x = -0.55 // gezicht vrij, haar naar achteren
-  const bun = new THREE.Mesh(track(new THREE.SphereGeometry(0.055, 12, 8)), hairMat)
-  bun.position.set(0, 0.06, -0.1)
-  stewHead.add(stewFace, hair, bun)
-  stew.add(stewHead)
+  function makeStewardess(hairHex, parent) {
+    const hairMat = std(hairHex, 0.9)
+    const stew = new THREE.Group()
+    for (const x of [-0.07, 0.07]) box(0.075, 0.5, 0.08, std(0x6b625c, 0.6), x, 0.25, 0, stew) // benen in nylon
+    const skirt = new THREE.Mesh(track(new THREE.CylinderGeometry(0.15, 0.19, 0.42, 16)), suitMat)
+    skirt.position.y = 0.7
+    stew.add(skirt)
+    box(0.34, 0.5, 0.2, suitMat, 0, 1.15, 0, stew) // jasje
+    box(0.16, 0.06, 0.04, std(RED, 0.6), 0, 1.38, 0.09, stew) // sjaaltje
+    box(0.07, 0.08, 0.07, skinMat, 0, 1.44, 0, stew) // nek
+    const head = new THREE.Group()
+    head.position.set(0, 1.56, 0)
+    const face = new THREE.Mesh(track(new THREE.SphereGeometry(0.1, 20, 14)), skinMat)
+    face.scale.set(1, 1.15, 1)
+    const hair = new THREE.Mesh(track(new THREE.SphereGeometry(0.108, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.55)), hairMat)
+    hair.position.set(0, 0.015, -0.01)
+    hair.rotation.x = -0.55 // gezicht vrij, haar naar achteren
+    const bun = new THREE.Mesh(track(new THREE.SphereGeometry(0.055, 12, 8)), hairMat)
+    bun.position.set(0, 0.06, -0.1)
+    head.add(face, hair, bun)
+    stew.add(head)
 
-  const stewArm = new THREE.Group() // arm aan jouw kant, draait in de schouder
-  stewArm.position.set(0.2, 1.36, 0)
-  box(0.075, 0.5, 0.08, suitMat, 0, -0.25, 0, stewArm)
-  box(0.06, 0.09, 0.03, skinMat, 0, -0.54, 0, stewArm)
-  const herAnchor = new THREE.Object3D()
-  herAnchor.position.set(0, -0.6, 0.02)
-  stewArm.add(herAnchor)
-  stew.add(stewArm)
-  const otherArm = box(0.075, 0.5, 0.08, suitMat, -0.2, 1.11, 0, stew)
-  otherArm.rotation.z = -0.06
-  group.add(stew)
+    const arm = new THREE.Group() // arm aan jouw kant, draait in de schouder
+    arm.position.set(0.2, 1.36, 0)
+    box(0.075, 0.5, 0.08, suitMat, 0, -0.25, 0, arm)
+    box(0.06, 0.09, 0.03, skinMat, 0, -0.54, 0, arm)
+    const anchor = new THREE.Object3D() // tussen de vingers
+    anchor.position.set(0, -0.6, 0.02)
+    arm.add(anchor)
+    stew.add(arm)
+    const otherArm = box(0.075, 0.5, 0.08, suitMat, -0.2, 1.11, 0, stew)
+    otherArm.rotation.z = -0.06
+    parent.add(stew)
+    return { stew, head, arm, otherArm, anchor }
+  }
+  const { stew, head: stewHead, arm: stewArm, otherArm, anchor: herAnchor } = makeStewardess(0x2a1d14, group)
 
   // --- Jouw arm in donkere mouw, zoals in SC 01 ---
   const arm = new THREE.Group()
@@ -230,9 +234,7 @@ export function createSc02(scene) {
     setAlarm(alarm, t)
     // Wat SC 03 verandert, hier terugzetten zodat terugscrollen altijd klopt
     stew.visible = true
-    cabin.curtain.rotation.z = 0
-    cabin.dusk.value = 0
-    cabin.cityTurn.value = 0
+    cabin.reset()
 
     // Stewardess komt door het gangpad naar je toe en draait zich naar jou
     const step = stride(walk, 38)
@@ -287,7 +289,7 @@ export function createSc02(scene) {
     group,
     update,
     // Wat SC 03 verder aanstuurt: dezelfde objecten, geen kopie
-    rig: { cabin, setAlarm, stew, stewHead, stewArm, otherArm, lid, note, readLocal: READ_LOCAL },
+    rig: { cabin, setAlarm, makeStewardess, stew, stewHead, stewArm, otherArm, lid, note, readLocal: READ_LOCAL },
     dispose() {
       disposed = true
       scene.remove(group)
