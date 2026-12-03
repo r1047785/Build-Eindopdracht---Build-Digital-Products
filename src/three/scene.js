@@ -1,12 +1,15 @@
 import * as THREE from 'three/webgpu'
-import { float, mix, mx_noise_float, pass, screenUV, smoothstep, time, uniform, vec2, vec3, vec4 } from 'three/tsl'
+import { float, max, mix, mx_noise_float, pass, screenUV, smoothstep, time, uniform, vec2, vec3, vec4 } from 'three/tsl'
 import { createSc01 } from './sc01.js'
 import { createSc02 } from './sc02.js'
 import { createSc03 } from './sc03.js'
 import { createSc03b } from './sc03b.js'
+import { createSc03c } from './sc03c.js'
 import { sectionProgress } from './scroll.js'
 
 const clamp01 = (v) => Math.min(Math.max(v, 0), 1)
+const LIFT_GAMMA = 1.35 // hoe sterk de schaduwen opgetild worden in SC 03 (1 = niet)
+const LIFT_GAIN = 1.12 // en een klein beetje extra belichting
 
 /**
  * Zet de achtergrondscène op in het gegeven canvas.
@@ -27,15 +30,19 @@ export function createScene(canvas) {
   const sc02 = createSc02(scene)
   const sc03 = createSc03(scene, sc02.rig)
   const sc03b = createSc03b(scene, sc02.rig)
+  const sc03c = createSc03c(scene, sc02.rig)
 
   // Filmlook in TSL: korrel, vignet, bliksemflits, rode alarmtint en faden tussen scènes
   const flash = uniform(0)
   const alarm = uniform(0)
   const fade = uniform(0)
+  // lift (0–1): tilt in SC 03 de schaduwen op met een zachte gammacurve. Donkere delen worden zichtbaar, het lichte blijft bijna gelijk
+  const lift = uniform(0)
   const scenePass = pass(scene, camera)
+  const lifted = max(scenePass.rgb, 0).pow(float(1).div(lift.mul(LIFT_GAMMA - 1).add(1))).mul(lift.mul(LIFT_GAIN - 1).add(1))
   const vignette = float(1).sub(smoothstep(0.25, 0.8, screenUV.sub(0.5).length())).mul(0.8).add(0.2)
   const grain = mx_noise_float(vec3(screenUV.mul(vec2(900, 520)), time.mul(24))).mul(0.045)
-  const graded = scenePass.rgb.mul(vignette).add(grain)
+  const graded = lifted.mul(vignette).add(grain)
   const flashed = mix(graded, vec3(0.95, 0.96, 1), flash.pow(3).mul(0.5)) // witte pop enkel op de piek; de flanken tonen de door bliksem verlichte balie
   const tinted = flashed.mul(mix(vec3(1), vec3(1.2, 0.62, 0.58), alarm.mul(0.6))) // SC 02: het licht kleurt rood
   const pipeline = new THREE.RenderPipeline(renderer)
@@ -60,16 +67,21 @@ export function createScene(canvas) {
     const el3b = document.getElementById('sc03b')
     const rect3 = el3?.getBoundingClientRect()
     const rect3b = el3b?.getBoundingClientRect()
-    const onSc03b = !!rect3b && rect3b.top <= 0 // 3B neemt over op exact het eindbeeld van 3A
-    const onSc03 = !onSc03b && !!rect3 && rect3.top <= 0 // 3A neemt over op exact het eindbeeld van SC 02
-    const onSc02 = !onSc03 && !onSc03b && !!rect2 && rect2.top <= 0 // SC 02 neemt over zodra #sc02 de bovenkant raakt
-    sc01.group.visible = !!el1 && !onSc02 && !onSc03 && !onSc03b
-    sc02.group.visible = onSc02 || onSc03 || onSc03b // de cabine loopt door in 3A en 3B
-    sc03.group.visible = onSc03 || onSc03b
-    sc03b.group.visible = onSc03b
+    const el3c = document.getElementById('sc03c')
+    const rect3c = el3c?.getBoundingClientRect()
+    const onSc03c = !!rect3c && rect3c.top <= 0 // 3C neemt over op exact het eindbeeld van 3B
+    const onSc03b = !onSc03c && !!rect3b && rect3b.top <= 0 // 3B neemt over op exact het eindbeeld van 3A
+    const onSc03 = !onSc03c && !onSc03b && !!rect3 && rect3.top <= 0 // 3A neemt over op exact het eindbeeld van SC 02
+    const onSc02 = !onSc03 && !onSc03b && !onSc03c && !!rect2 && rect2.top <= 0 // SC 02 neemt over zodra #sc02 de bovenkant raakt
+    sc01.group.visible = !!el1 && !onSc02 && !onSc03 && !onSc03b && !onSc03c
+    sc02.group.visible = onSc02 || onSc03 || onSc03b || onSc03c // de cabine loopt door in 3A, 3B en 3C
+    sc03.group.visible = onSc03 || onSc03b || onSc03c
+    sc03b.group.visible = onSc03b || onSc03c // geld en parachutes blijven naast je liggen
+    sc03c.group.visible = onSc03c
     flash.value = 0
     alarm.value = 0
     fade.value = 0
+    lift.value = 0
     camera.fov = 45 // 3A zoomt in; elke andere scène begint weer op 45
     camera.updateProjectionMatrix()
     if (sc01.group.visible) {
@@ -82,11 +94,20 @@ export function createScene(canvas) {
       fade.value = 1 - clamp01(-rect2.top / (vh * 0.5))
     } else if (onSc03) {
       sc02.update(1, timer.getElapsed(), camera)
-      alarm.value = sc03.update(sectionProgress(el3), timer.getElapsed(), camera)
+      const p3 = sectionProgress(el3)
+      alarm.value = sc03.update(p3, timer.getElapsed(), camera)
+      lift.value = clamp01(p3 / 0.2) // loopt rustig op vanaf het eindbeeld van SC 02
     } else if (onSc03b) {
+      lift.value = 1
       sc02.update(1, timer.getElapsed(), camera)
       sc03.update(1, timer.getElapsed(), camera)
       alarm.value = sc03b.update(sectionProgress(el3b), timer.getElapsed(), camera)
+    } else if (onSc03c) {
+      lift.value = 1
+      sc02.update(1, timer.getElapsed(), camera)
+      sc03.update(1, timer.getElapsed(), camera)
+      sc03b.update(1, timer.getElapsed(), camera)
+      alarm.value = sc03c.update(sectionProgress(el3c), timer.getElapsed(), camera)
     }
     pipeline.render()
   })
@@ -100,6 +121,7 @@ export function createScene(canvas) {
       sc02.dispose()
       sc03.dispose()
       sc03b.dispose()
+      sc03c.dispose()
       pipeline.dispose()
       renderer.dispose()
     },

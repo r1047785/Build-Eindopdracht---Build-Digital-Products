@@ -1,13 +1,16 @@
 import * as THREE from 'three/webgpu'
 import {
   abs,
+  clamp,
   color,
   cos,
+  dot,
   float,
   floor,
   fract,
   length,
   max,
+  min,
   mix,
   mx_noise_float,
   positionWorld,
@@ -28,6 +31,7 @@ export const AISLE_X = 0.55
  * De cabine van Flight 305, gedeeld door SC 02 en SC 03.
  * dusk (0–1) maakt de lucht in de raampjes donker; cityTurn (radialen) draait de stadslichtjes eronder.
  * landing (0–1) vervangt de stad door de landingsbaan; runwayPos/runwaySpeed laten de baanlichten voorbijschuiven; rain zet regen op het raam.
+ * apron (0–1) vervangt de baan door het platform met de tankwagen; walkers (0–1) laat de passagiers daar weglopen (3C).
  * reset() zet alles terug wat SC 03 verandert, zodat terugscrollen naar SC 02 altijd klopt.
  */
 export function createCabin(group, track) {
@@ -100,7 +104,12 @@ export function createCabin(group, track) {
   const colRnd = fract(sin(col.mul(12.9898)).mul(43758.5453))
   const fall = fract(wy.mul(2.5).add(time.mul(colRnd.mul(0.8).add(0.4))).add(colRnd.mul(7)))
   const drops = step(0.55, colRnd).mul(float(1).sub(smoothstep(0.1, 0.4, abs(fract(wz.mul(120)).sub(0.5))))).mul(smoothstep(0.75, 0.9, fall)).mul(step(fall, 0.92)) // korte druppelsporen
-  const view = sky.mul(mix(float(1), float(0.06), dusk)).add(city.mul(float(1).sub(landing))).add(airport.mul(landing))
+  // SC 03 · 3C: het platform in de regen. apron (0–1) vervangt de baan; walkers (0–1) laat de passagiers weglopen
+  const apron = uniform(0)
+  const walkers = uniform(0)
+  const apronView = createApronView(wz, wy, rain, walkers)
+  const view = sky.mul(mix(float(1), float(0.06), dusk)).add(city.mul(float(1).sub(landing)))
+    .add(airport.mul(landing.mul(float(1).sub(apron)))).add(apronView.mul(apron))
     .add(color(0x9aa0a8).mul(drops).mul(rain).mul(0.22))
 
   const wallMat = std(0x3a3a3f, 0.7)
@@ -161,12 +170,114 @@ export function createCabin(group, track) {
     headMesh.setColorAt(n, hairs[n % hairs.length])
   })
   group.add(headMesh)
+  // Waar elk hoofd zit, zodat 3C de passagiers op exact die plek kan laten opstaan
+  const passengers = heads.map(([x, z], n) => ({ seatX: x, seatZ: z, headX: x + ((n % 3) - 1) * 0.03, headZ: z + 0.15, hair: hairs[n % hairs.length] }))
 
   function reset() {
     curtain.rotation.z = 0
     dusk.value = cityTurn.value = landing.value = runwayPos.value = runwaySpeed.value = rain.value = 0
+    apron.value = walkers.value = 0
+    headMesh.visible = true
     strip.material.color.setHex(0xe6dccb)
   }
 
-  return { cabinLights, ambient, curtain, strip, dusk, cityTurn, landing, runwayPos, runwaySpeed, rain, reset }
+  return {
+    cabinLights, ambient, curtain, strip, headMesh, passengers,
+    dusk, cityTurn, landing, runwayPos, runwaySpeed, rain, apron, walkers, reset,
+  }
+}
+
+/**
+ * 3C · het platform door raampje 18A, in TSL op de wand getekend (zoals de stad en de baan).
+ * sx loopt naar rechts in beeld (= naar voren in het toestel), sy omhoog; (0, 0) is het midden van raampje 18A.
+ * Natte tarmac met schijnwerpers, de terminal in de verte, een tankwagen bij de vleugel
+ * en passagiers die in de regen weglopen naar de terminal.
+ */
+function createApronView(wz, wy, rain, walkers) {
+  const sx = wz.add(0.25).negate()
+  const sy = wy.sub(1.22)
+  const P = vec2(sx, sy)
+  const AA = 0.0007
+  const fill = (d, aa = float(AA)) => float(1).sub(smoothstep(aa.negate(), aa, d))
+  const sdBox = (q, half) => {
+    const d = abs(q).sub(half)
+    return length(max(d, 0)).add(min(max(d.x, d.y), 0))
+  }
+  const sdSeg = (q, a, b) => {
+    const pa = q.sub(a)
+    const ba = b.sub(a)
+    return length(pa.sub(ba.mul(clamp(dot(pa, ba).div(dot(ba, ba)), 0, 1))))
+  }
+  const ground = float(1).sub(smoothstep(-0.024, -0.016, sy)) // horizon net onder het midden, zoals de baan in 3B
+
+  // Lucht: bijna zwart, met de halo's van twee schijnwerpers op masten
+  const lamps = [-0.085, 0.055]
+  let sky = color(0x07080a)
+  let reflections = float(0)
+  for (const fx of lamps) {
+    const d = length(P.sub(vec2(fx, 0.04)))
+    sky = sky.add(color(0xdfe6ee).mul(float(1).sub(smoothstep(0.0015, 0.004, d)).add(float(1).sub(smoothstep(0, 0.07, d)).pow(2).mul(0.18))))
+    // Weerkaatsing op de natte tarmac: een lange verticale streep onder elke lamp
+    reflections = reflections.add(float(1).sub(smoothstep(0.001, 0.007, abs(sx.sub(fx)))).mul(smoothstep(-0.17, -0.02, sy)))
+  }
+
+  // Tarmac: verder weg feller (schijnwerpers), plassen die glimmen in de regen
+  const puddles = smoothstep(0.1, 0.5, mx_noise_float(vec3(sx.mul(45), sy.mul(160), 2)))
+  let bg = mix(color(0x111316), color(0x2a2e34), smoothstep(-0.18, -0.02, sy))
+    .add(color(0xdfe6ee).mul(reflections).mul(puddles.mul(0.6).add(0.15)).mul(rain.mul(0.3)))
+  bg = mix(sky, bg, ground)
+  // Terminal in de verte op de horizon, met een rij verlichte ramen
+  const terminal = step(sy, -0.002).mul(step(-0.022, sy)).mul(step(sx, -0.06))
+  const winRow = step(-0.014, sy).mul(step(sy, -0.008)).mul(step(0.45, fract(sx.mul(160))))
+    .mul(step(0.35, fract(sin(floor(sx.mul(160)).mul(12.9898)).mul(43758.5453))))
+  bg = mix(bg, color(0x0d0e10), terminal).add(color(0xd8d4ca).mul(winRow).mul(terminal).mul(0.55))
+
+  // Tankwagen naast de vleugeltip: cabine, tank, wielen en een rood zwaailicht
+  const tank = fill(sdBox(P.sub(vec2(-0.024, -0.032)), vec2(0.024, 0.007)).sub(0.003))
+  const cab = fill(sdBox(P.sub(vec2(-0.056, -0.031)), vec2(0.007, 0.008)))
+  const windshield = fill(sdBox(P.sub(vec2(-0.059, -0.027)), vec2(0.0035, 0.0025)))
+  let wheels = float(0)
+  for (const wx of [-0.058, -0.035, -0.012]) wheels = max(wheels, fill(length(P.sub(vec2(wx, -0.04))).sub(0.0032)))
+  bg = mix(bg, color(0x6f7378), tank) // witte tank, grijs in het donker
+  bg = mix(bg, color(0x3a3c40), cab)
+  bg = mix(bg, color(0x9a9c88), windshield.mul(cab))
+  bg = mix(bg, color(0x050506), wheels)
+  const blink = step(0.55, sin(time.mul(7)).mul(0.5).add(0.5))
+  const beacon = length(P.sub(vec2(-0.056, -0.0215)))
+  bg = bg.add(color(0xb3141b).mul(float(1).sub(smoothstep(0.001, 0.0025, beacon)).add(float(1).sub(smoothstep(0, 0.018, beacon)).pow(2).mul(0.6))).mul(blink))
+
+  // Passagiers: silhouetten die van onder de vleugel naar de terminal lopen, kleiner in de verte. Elke derde heeft een paraplu.
+  const N = 9
+  const GAP = 0.12
+  let people = float(0)
+  for (let i = 0; i < N; i++) {
+    const s = clamp(walkers.mul(1 + (N - 1) * GAP).sub(i * GAP), 0, 1)
+    const off = vec2((((i * 37) % 7) - 3) * 0.004, (((i * 53) % 5) - 2) * 0.003)
+    const pos = mix(vec2(0.075, -0.155), vec2(-0.13, -0.028), s).add(off.mul(float(1).sub(s.mul(0.7))))
+    const h = mix(float(0.036), float(0.011), s) // lengte van het figuurtje
+    const q = P.sub(pos).div(h)
+    const swing = sin(s.mul(90).add(i)).mul(0.11)
+    let d = min(sdSeg(q, vec2(-0.03, 0.45), vec2(swing, 0)), sdSeg(q, vec2(0.03, 0.45), vec2(swing.negate(), 0))).sub(0.05)
+    d = min(d, sdBox(q.sub(vec2(0, 0.64)), vec2(0.09, 0.15)).sub(0.05)) // jas
+    d = min(d, length(q.sub(vec2(0, 0.9))).sub(0.09)) // hoofd
+    if (i % 3 === 0) {
+      const dome = max(length(q.sub(vec2(0.05, 1.02))).sub(0.32), q.y.sub(1.02).negate())
+      d = min(d, min(dome, sdSeg(q, vec2(0.05, 0.7), vec2(0.05, 1.02)).sub(0.02)))
+    }
+    const shown = smoothstep(0, 0.04, s).mul(float(1).sub(smoothstep(0.82, 1, s))) // komt onder de vleugel vandaan, verdwijnt in de regen
+    people = max(people, fill(d, float(AA).div(h)).mul(shown))
+  }
+  bg = mix(bg, color(0x040405), people)
+
+  // Linkervleugel: van de romp (rechtsonder, dichtbij) naar de tip bij de horizon, met het rode navigatielicht
+  const k = sx.div(0.25)
+  const top = mix(float(-0.034), float(-0.1), k)
+  const bottom = mix(float(-0.042), float(-0.2), k)
+  const wing = smoothstep(-AA, AA, sx).mul(smoothstep(-AA, AA, top.sub(sy))).mul(smoothstep(-AA, AA, sy.sub(bottom)))
+  const sheen = smoothstep(bottom, top, sy).mul(0.5).add(0.5).mul(mx_noise_float(vec3(sx.mul(80), sy.mul(80), time.mul(0.3))).mul(0.15).add(0.85))
+  bg = mix(bg, color(0x2c2f34).mul(sheen), wing)
+  const navLight = length(P.sub(vec2(0.001, -0.037)))
+  bg = bg.add(color(0xb3141b).mul(float(1).sub(smoothstep(0.0012, 0.003, navLight)).mul(1.5).add(float(1).sub(smoothstep(0, 0.02, navLight)).pow(2).mul(0.35))))
+
+  return bg
 }

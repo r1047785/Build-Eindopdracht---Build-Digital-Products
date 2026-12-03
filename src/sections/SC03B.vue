@@ -9,7 +9,7 @@ const LINES = [
   { text: '17:39. Seattle-Tacoma. Het toestel landt ver van de terminal.', from: 0.1, to: 0.2, until: 0.3, kind: 'sub' },
   { text: 'Je laat de cabinelichten dimmen. Geen sluipschutters.', from: 0.31, to: 0.39, until: 0.46, kind: 'sub' },
   { text: 'Stewardess Tina Mucklow brengt het geld.', from: 0.55, to: 0.63, until: 0.8, kind: 'sub' },
-  { text: '$200.000. Vier parachutes.', from: 0.84, to: 0.9, kind: 'sub' },
+  { text: '$200.000. Vier parachutes.', from: 0.84, to: 0.9, until: 1, kind: 'sub' }, // bij 1 neemt SC03C.vue over
 ]
 
 const section = ref(null)
@@ -29,6 +29,7 @@ const shown = computed(() =>
 // Klok: neemt "3A · 17:30" over en loopt tijdens de landing naar 17:39
 const clock = computed(() => {
   const p = progress.value
+  if (p >= 1) return '' // bij 1 neemt SC03C.vue de klok over
   const minutes = Math.round(17 * 60 + 30 + 9 * clamp01((p - 0.02) / 0.16))
   return `${p < 0.02 ? '3A' : '3B'} · ${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
 })
@@ -49,7 +50,7 @@ onBeforeUnmount(() => window.removeEventListener('scroll', onScroll))
 <template>
   <section id="sc03b" ref="section" class="scene" data-scene="SC03B">
     <div v-show="active" class="stage">
-      <p class="type clock">{{ clock }}</p>
+      <p v-if="clock" class="type clock">{{ clock }}</p>
       <p v-for="l in shown" :key="l.text" :class="['type', l.kind]">
         {{ l.typed }}<span v-if="!l.done" class="caret">_</span>
       </p>
