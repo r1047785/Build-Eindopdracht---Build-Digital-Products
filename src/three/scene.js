@@ -5,6 +5,7 @@ import { createSc02 } from './sc02.js'
 import { createSc03 } from './sc03.js'
 import { createSc03b } from './sc03b.js'
 import { createSc03c } from './sc03c.js'
+import { createSc03d } from './sc03d.js'
 import { sectionProgress } from './scroll.js'
 
 const clamp01 = (v) => Math.min(Math.max(v, 0), 1)
@@ -31,6 +32,7 @@ export function createScene(canvas) {
   const sc03 = createSc03(scene, sc02.rig)
   const sc03b = createSc03b(scene, sc02.rig)
   const sc03c = createSc03c(scene, sc02.rig)
+  const sc03d = createSc03d(scene, sc02.rig) // na 3B: Mucklow staat dan in de rig
 
   // Filmlook in TSL: korrel, vignet, bliksemflits, rode alarmtint en faden tussen scènes
   const flash = uniform(0)
@@ -69,15 +71,20 @@ export function createScene(canvas) {
     const rect3b = el3b?.getBoundingClientRect()
     const el3c = document.getElementById('sc03c')
     const rect3c = el3c?.getBoundingClientRect()
-    const onSc03c = !!rect3c && rect3c.top <= 0 // 3C neemt over op exact het eindbeeld van 3B
-    const onSc03b = !onSc03c && !!rect3b && rect3b.top <= 0 // 3B neemt over op exact het eindbeeld van 3A
-    const onSc03 = !onSc03c && !onSc03b && !!rect3 && rect3.top <= 0 // 3A neemt over op exact het eindbeeld van SC 02
-    const onSc02 = !onSc03 && !onSc03b && !onSc03c && !!rect2 && rect2.top <= 0 // SC 02 neemt over zodra #sc02 de bovenkant raakt
-    sc01.group.visible = !!el1 && !onSc02 && !onSc03 && !onSc03b && !onSc03c
-    sc02.group.visible = onSc02 || onSc03 || onSc03b || onSc03c // de cabine loopt door in 3A, 3B en 3C
-    sc03.group.visible = onSc03 || onSc03b || onSc03c
-    sc03b.group.visible = onSc03b || onSc03c // geld en parachutes blijven naast je liggen
+    const el3d = document.getElementById('sc03d')
+    const rect3d = el3d?.getBoundingClientRect()
+    const onSc03d = !!rect3d && rect3d.top <= 0 // 3D neemt over op exact het eindbeeld van 3C
+    const onSc03c = !onSc03d && !!rect3c && rect3c.top <= 0 // 3C neemt over op exact het eindbeeld van 3B
+    const onSc03b = !onSc03d && !onSc03c && !!rect3b && rect3b.top <= 0 // 3B neemt over op exact het eindbeeld van 3A
+    const onSc03 = !onSc03d && !onSc03c && !onSc03b && !!rect3 && rect3.top <= 0 // 3A neemt over op exact het eindbeeld van SC 02
+    const onSc02 = !onSc03 && !onSc03b && !onSc03c && !onSc03d && !!rect2 && rect2.top <= 0 // SC 02 neemt over zodra #sc02 de bovenkant raakt
+    const inCabin = onSc02 || onSc03 || onSc03b || onSc03c || onSc03d
+    sc01.group.visible = !!el1 && !inCabin
+    sc02.group.visible = inCabin // de cabine loopt door in 3A tot en met 3D
+    sc03.group.visible = onSc03 || onSc03b || onSc03c || onSc03d
+    sc03b.group.visible = onSc03b || onSc03c || onSc03d // geld en parachutes blijven naast je liggen
     sc03c.group.visible = onSc03c
+    sc03d.group.visible = onSc03d
     flash.value = 0
     alarm.value = 0
     fade.value = 0
@@ -108,6 +115,13 @@ export function createScene(canvas) {
       sc03.update(1, timer.getElapsed(), camera)
       sc03b.update(1, timer.getElapsed(), camera)
       alarm.value = sc03c.update(sectionProgress(el3c), timer.getElapsed(), camera)
+    } else if (onSc03d) {
+      lift.value = 1
+      sc02.update(1, timer.getElapsed(), camera)
+      sc03.update(1, timer.getElapsed(), camera)
+      sc03b.update(1, timer.getElapsed(), camera)
+      sc03c.update(1, timer.getElapsed(), camera)
+      alarm.value = sc03d.update(sectionProgress(el3d), timer.getElapsed(), camera)
     }
     pipeline.render()
   })
@@ -122,6 +136,7 @@ export function createScene(canvas) {
       sc03.dispose()
       sc03b.dispose()
       sc03c.dispose()
+      sc03d.dispose()
       pipeline.dispose()
       renderer.dispose()
     },

@@ -32,6 +32,7 @@ export const AISLE_X = 0.55
  * dusk (0–1) maakt de lucht in de raampjes donker; cityTurn (radialen) draait de stadslichtjes eronder.
  * landing (0–1) vervangt de stad door de landingsbaan; runwayPos/runwaySpeed laten de baanlichten voorbijschuiven; rain zet regen op het raam.
  * apron (0–1) vervangt de baan door het platform met de tankwagen; walkers (0–1) laat de passagiers daar weglopen (3C).
+ * tilt/drop kantelen de baan en laten ze wegzakken bij het opstijgen; cruise (0–1) toont het donkere land, flow schuift het voorbij (3D).
  * reset() zet alles terug wat SC 03 verandert, zodat terugscrollen naar SC 02 altijd klopt.
  */
 export function createCabin(group, track) {
@@ -88,17 +89,24 @@ export function createCabin(group, track) {
   const runwayPos = uniform(0)
   const runwaySpeed = uniform(0)
   const rain = uniform(0)
+  // SC 03 · 3D: bij het opstijgen kantelt de baan (tilt, radialen) en zakt ze weg uit het raam (drop). Op 0 verandert er niets.
+  const tilt = uniform(0)
+  const drop = uniform(0)
+  const aRel = vec2(wz.add(0.25), wy.sub(1.22)) // rond het midden van raampje 18A
+  const az = aRel.x.mul(cos(tilt)).sub(aRel.y.mul(sin(tilt))).sub(0.25)
+  const ay = aRel.x.mul(sin(tilt)).add(aRel.y.mul(cos(tilt))).add(1.22).add(drop)
+  const aBelow = float(1).sub(smoothstep(1.16, 1.24, ay))
   const runwayRow = (rowY, spacing, parallax, radius) => {
-    const u = wz.add(runwayPos.mul(parallax)).div(spacing)
+    const u = az.add(runwayPos.mul(parallax)).div(spacing)
     const dz = fract(u).sub(0.5).mul(spacing).div(runwaySpeed.mul(parallax).mul(3).add(1)) // uitgerekt bij snelheid
-    const lamp = float(1).sub(smoothstep(radius * 0.4, radius, length(vec2(dz, wy.sub(rowY)))))
-    const glint = float(1).sub(smoothstep(radius * 0.4, radius, length(vec2(dz, wy.sub(rowY - radius * 2.5).div(5))))).mul(rain).mul(0.35) // weerkaatsing op het natte asfalt
+    const lamp = float(1).sub(smoothstep(radius * 0.4, radius, length(vec2(dz, ay.sub(rowY)))))
+    const glint = float(1).sub(smoothstep(radius * 0.4, radius, length(vec2(dz, ay.sub(rowY - radius * 2.5).div(5))))).mul(rain).mul(0.35) // weerkaatsing op het natte asfalt
     const isRed = step(0.86, fract(sin(floor(u).mul(78.233)).mul(43758.5453))) // af en toe een rood eindlicht
     return mix(color(0xf2eee4), color(0xb3141b), isRed).mul(lamp.add(glint))
   }
-  const terminal = color(0xffd9a0).mul(float(1).sub(smoothstep(0.0015, 0.003, abs(wy.sub(1.197)))))
-    .mul(step(0.65, fract(sin(floor(wz.add(runwayPos.mul(0.15)).mul(90)).mul(12.9898)).mul(43758.5453)))).mul(0.6) // terminal, ver weg
-  const tarmac = color(0x0b0c0e).mul(below).add(mx_noise_float(vec3(wz.mul(30), wy.mul(200), 0)).mul(0.5).add(0.5).mul(rain).mul(0.025).mul(below))
+  const terminal = color(0xffd9a0).mul(float(1).sub(smoothstep(0.0015, 0.003, abs(ay.sub(1.197)))))
+    .mul(step(0.65, fract(sin(floor(az.add(runwayPos.mul(0.15)).mul(90)).mul(12.9898)).mul(43758.5453)))).mul(0.6) // terminal, ver weg
+  const tarmac = color(0x0b0c0e).mul(aBelow).add(mx_noise_float(vec3(az.mul(30), ay.mul(200), 0)).mul(0.5).add(0.5).mul(rain).mul(0.025).mul(aBelow))
   const airport = tarmac.add(runwayRow(1.17, 0.05, 1, 0.006)).add(runwayRow(1.1, 0.12, 2.2, 0.008)).add(terminal)
   const col = floor(wz.mul(120))
   const colRnd = fract(sin(col.mul(12.9898)).mul(43758.5453))
@@ -108,8 +116,12 @@ export function createCabin(group, track) {
   const apron = uniform(0)
   const walkers = uniform(0)
   const apronView = createApronView(wz, wy, rain, walkers)
+  // SC 03 · 3D: laag en langzaam boven donker land. cruise (0–1) vervangt de baan; flow schuift het land voorbij
+  const cruise = uniform(0)
+  const flow = uniform(0)
+  const nightView = createNightView(wz, wy, flow)
   const view = sky.mul(mix(float(1), float(0.06), dusk)).add(city.mul(float(1).sub(landing)))
-    .add(airport.mul(landing.mul(float(1).sub(apron)))).add(apronView.mul(apron))
+    .add(airport.mul(landing.mul(float(1).sub(apron)).mul(float(1).sub(cruise)))).add(apronView.mul(apron)).add(nightView.mul(cruise))
     .add(color(0x9aa0a8).mul(drops).mul(rain).mul(0.22))
 
   const wallMat = std(0x3a3a3f, 0.7)
@@ -177,14 +189,44 @@ export function createCabin(group, track) {
     curtain.rotation.z = 0
     dusk.value = cityTurn.value = landing.value = runwayPos.value = runwaySpeed.value = rain.value = 0
     apron.value = walkers.value = 0
+    tilt.value = drop.value = cruise.value = flow.value = 0
+    curtain.position.x = AISLE_X
     headMesh.visible = true
     strip.material.color.setHex(0xe6dccb)
   }
 
   return {
     cabinLights, ambient, curtain, strip, headMesh, passengers,
-    dusk, cityTurn, landing, runwayPos, runwaySpeed, rain, apron, walkers, reset,
+    dusk, cityTurn, landing, runwayPos, runwaySpeed, rain, apron, walkers, tilt, drop, cruise, flow, reset,
   }
+}
+
+/**
+ * 3D · laag en langzaam boven het donkere zuidwesten van Washington, door raampje 18A.
+ * Het land is een vlak in perspectief: diepte = h / (afstand onder de horizon). Daarop schaarse lichtjes van boerderijen,
+ * die met flow voorbijschuiven; daarboven lage wolkenflarden.
+ */
+function createNightView(wz, wy, flow) {
+  const HORIZON = 1.2
+  const gap = max(float(HORIZON).sub(wy), 0.006)
+  const depth = float(0.03).div(gap) // hoe ver weg dit stukje land ligt
+  const along = wz.add(0.25).mul(depth).mul(30) // langs de vliegrichting, verder weg = breder
+  const ground = float(1).sub(smoothstep(HORIZON - 0.006, HORIZON + 0.002, wy))
+  const haze = float(1).sub(smoothstep(1.5, 4, depth)) // in de verte verdwijnt alles in de mist
+
+  const grid = vec2(along.add(flow), depth.mul(6))
+  const cell = floor(grid)
+  const rnd = fract(sin(cell.x.mul(127.1).add(cell.y.mul(311.7))).mul(43758.5453))
+  const rnd2 = fract(rnd.mul(91.7))
+  const spot = length(fract(grid).sub(0.5).sub(vec2(rnd, rnd2).sub(0.5).mul(0.6)))
+  const farm = float(1).sub(smoothstep(0.06, 0.14, spot)).mul(step(0.92, rnd2)).mul(haze)
+  const land = color(0x040506).mul(mx_noise_float(vec3(along.mul(0.15).add(flow.mul(0.15)), depth.mul(2), 1)).mul(0.3).add(0.7))
+    .add(color(0xefe6c8).mul(farm).mul(rnd.mul(1.2).add(0.8)))
+
+  const sky = mix(color(0x07090e), color(0x121620), smoothstep(1.4, HORIZON, wy))
+  const wisps = smoothstep(0.15, 0.6, mx_noise_float(vec3(wz.mul(5).add(flow.mul(0.4)), wy.mul(14), time.mul(0.04))))
+    .mul(smoothstep(1.13, 1.2, wy)).mul(float(1).sub(smoothstep(1.3, 1.38, wy))) // lage flarden rond de horizon
+  return mix(mix(sky, land, ground), color(0x1e232c), wisps.mul(0.6))
 }
 
 /**

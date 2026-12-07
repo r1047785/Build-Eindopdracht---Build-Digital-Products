@@ -65,6 +65,9 @@ export function createSc03b(scene, rig) {
   doorLight.position.set(AISLE_X, 1.6, 2.1)
   group.add(doorLight)
 
+  // 3D stuurt Mucklow naar de cockpit en doet de achterdeur dicht: dezelfde objecten, via de rig
+  Object.assign(rig, { mucklow, rearDoorLight: doorLight })
+
   const handPos = new THREE.Vector3()
   const carryPos = new THREE.Vector3()
   const headPos = new THREE.Vector3()
