@@ -130,6 +130,8 @@ export function createSc04(scene, rig) {
   group.add(toggles)
   const TOGGLE_LOCAL = [[-0.3, -0.3, -0.5], [-0.75, 0.9, -0.6], [0.3, -0.3, -0.5], [0.75, 0.9, -0.6]].map((v) => new THREE.Vector3(...v))
 
+  Object.assign(rig, { chute, toggles, rain }) // SC 05 neemt ze over
+
   const fog = new THREE.FogExp2(0x040506, 0)
   const base = new THREE.Vector3()
   const cam = new THREE.Vector3()

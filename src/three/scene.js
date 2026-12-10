@@ -7,6 +7,7 @@ import { createSc03b } from './sc03b.js'
 import { createSc03c } from './sc03c.js'
 import { createSc03d } from './sc03d.js'
 import { createSc04 } from './sc04.js'
+import { createSc05 } from './sc05.js'
 import { sectionProgress } from './scroll.js'
 
 const clamp01 = (v) => Math.min(Math.max(v, 0), 1)
@@ -35,6 +36,7 @@ export function createScene(canvas) {
   const sc03c = createSc03c(scene, sc02.rig)
   const sc03d = createSc03d(scene, sc02.rig) // na 3B: Mucklow staat dan in de rig
   const sc04 = createSc04(scene, sc02.rig) // na 3B en 3D: geld, parachutes en de achterdeur staan dan in de rig
+  const sc05 = createSc05(scene, sc02.rig) // na SC 04: parachute, stuurlijnen en regen staan dan in de rig
 
   // Filmlook in TSL: korrel, vignet, bliksemflits, rode alarmtint en faden tussen scènes
   const flash = uniform(0)
@@ -77,6 +79,9 @@ export function createScene(canvas) {
     const rect3d = el3d?.getBoundingClientRect()
     const el4 = document.getElementById('sc04')
     const rect4 = el4?.getBoundingClientRect()
+    const el5 = document.getElementById('sc05')
+    const rect5 = el5?.getBoundingClientRect()
+    const onSc05 = !!rect5 && rect5.top <= 0 // SC 05 loopt verder op het eindbeeld van SC 04; onSc04 blijft dan ook waar
     const onSc04 = !!rect4 && rect4.top <= 0 // SC 04 neemt over op exact het eindbeeld van 3D
     const onSc03d = !onSc04 && !!rect3d && rect3d.top <= 0 // 3D neemt over op exact het eindbeeld van 3C
     const onSc03c = !onSc04 && !onSc03d && !!rect3c && rect3c.top <= 0 // 3C neemt over op exact het eindbeeld van 3B
@@ -84,6 +89,7 @@ export function createScene(canvas) {
     const onSc03 = !onSc04 && !onSc03d && !onSc03c && !onSc03b && !!rect3 && rect3.top <= 0 // 3A neemt over op exact het eindbeeld van SC 02
     const onSc02 = !onSc03 && !onSc03b && !onSc03c && !onSc03d && !onSc04 && !!rect2 && rect2.top <= 0 // SC 02 neemt over zodra #sc02 de bovenkant raakt
     const inCabin = onSc02 || onSc03 || onSc03b || onSc03c || onSc03d || onSc04
+    sc05.reset()
     sc04.reset() // deur dicht, trapopgang terug, geen mist: SC 04 zet ze daarna zelf weer goed
     sc01.group.visible = !!el1 && !inCabin
     sc02.group.visible = inCabin // de cabine loopt door in 3A tot en met SC 04
@@ -92,6 +98,7 @@ export function createScene(canvas) {
     sc03c.group.visible = onSc03c
     sc03d.group.visible = onSc03d || onSc04 // de achterdeur met het rode lampje
     sc04.group.visible = onSc04
+    sc05.group.visible = onSc05
     flash.value = 0
     alarm.value = 0
     fade.value = 0
@@ -136,7 +143,8 @@ export function createScene(canvas) {
       sc03b.update(1, timer.getElapsed(), camera)
       sc03c.update(1, timer.getElapsed(), camera)
       sc03d.update(1, timer.getElapsed(), camera)
-      alarm.value = sc04.update(sectionProgress(el4), timer.getElapsed(), camera)
+      alarm.value = sc04.update(onSc05 ? 1 : sectionProgress(el4), timer.getElapsed(), camera)
+      if (onSc05) alarm.value = sc05.update(sectionProgress(el5), timer.getElapsed(), camera)
     }
     pipeline.render()
   })
@@ -153,6 +161,7 @@ export function createScene(canvas) {
       sc03c.dispose()
       sc03d.dispose()
       sc04.dispose()
+      sc05.dispose()
       pipeline.dispose()
       renderer.dispose()
     },
