@@ -66,7 +66,7 @@ export function createSc03b(scene, rig) {
   group.add(doorLight)
 
   // 3D stuurt Mucklow naar de cockpit en doet de achterdeur dicht: dezelfde objecten, via de rig
-  Object.assign(rig, { mucklow, rearDoorLight: doorLight })
+  Object.assign(rig, { mucklow, rearDoorLight: doorLight, bag, chutes }) // SC 04 neemt het geld en een parachute mee
 
   const handPos = new THREE.Vector3()
   const carryPos = new THREE.Vector3()

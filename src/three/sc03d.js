@@ -45,10 +45,15 @@ export function createSc03d(scene, rig) {
   group.add(cockpitLight)
 
   // Achteraan: de deur naar de trap is dicht, met één rood lampje erboven
+  // De deur hangt aan een scharnier links, zodat SC 04 hem kan openzwaaien (rearDoor.rotation.y); in 3D blijft hij dicht
   const doorMat = track(new THREE.MeshStandardNodeMaterial({ color: 0x2a2828, roughness: 0.6 }))
-  box(0.7, 1.9, 0.04, doorMat, AISLE_X, 0.95, 2.57)
-  box(0.012, 1.86, 0.045, track(new THREE.MeshStandardNodeMaterial({ color: 0x0f0e0e, roughness: 0.8 })), AISLE_X, 0.95, 2.57) // naad
-  box(0.12, 0.03, 0.03, track(new THREE.MeshStandardNodeMaterial({ color: 0x6a6666, roughness: 0.35, metalness: 0.6 })), AISLE_X + 0.2, 1.0, 2.54) // klink
+  const rearDoor = new THREE.Group()
+  rearDoor.position.set(AISLE_X - 0.35, 0, 2.57)
+  group.add(rearDoor)
+  const hinge = (mesh) => (rearDoor.attach(mesh), mesh)
+  hinge(box(0.7, 1.9, 0.04, doorMat, AISLE_X, 0.95, 2.57))
+  hinge(box(0.012, 1.86, 0.045, track(new THREE.MeshStandardNodeMaterial({ color: 0x0f0e0e, roughness: 0.8 })), AISLE_X, 0.95, 2.57)) // naad
+  hinge(box(0.12, 0.03, 0.03, track(new THREE.MeshStandardNodeMaterial({ color: 0x6a6666, roughness: 0.35, metalness: 0.6 })), AISLE_X + 0.2, 1.0, 2.54)) // klink
   const lamp = uniform(0)
   const lampMat = track(new THREE.MeshBasicNodeMaterial())
   lampMat.colorNode = color(RED).mul(lamp.mul(sin(time.mul(2.2)).mul(0.12).add(1.6)))
@@ -58,6 +63,8 @@ export function createSc03d(scene, rig) {
   const redLight = new THREE.PointLight(0xff2a1e, 0, 0, 2)
   redLight.position.set(AISLE_X, 1.85, 2.3)
   group.add(redLight)
+
+  Object.assign(rig, { rearDoor, rearLamp: lamp }) // SC 04 opent de deur en laat het lampje flikkeren in de wind
 
   const headPos = new THREE.Vector3()
   const lookTarget = new THREE.Vector3()

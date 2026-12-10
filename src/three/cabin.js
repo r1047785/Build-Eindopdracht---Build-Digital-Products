@@ -139,7 +139,7 @@ export function createCabin(group, track) {
   box(1.55, 2.2, 0.1, rearMat, -0.575, 1.1, 2.6)
   box(1.55, 2.2, 0.1, rearMat, 1.675, 1.1, 2.6)
   box(0.7, 0.3, 0.1, rearMat, AISLE_X, 2.05, 2.6)
-  box(0.9, 2.2, 1.2, basic(0x050505), AISLE_X, 1.1, 3.25) // donkere trapopgang
+  const stairwell = box(0.9, 2.2, 1.2, basic(0x050505), AISLE_X, 1.1, 3.25) // donkere trapopgang; SC 04 verbergt hem als de deur opengaat
 
   // Lichtstrook in het plafond en leeslampjes onder de vakken
   const strip = box(0.24, 0.02, 12.6, basic(0xe6dccb), AISLE_X, 2.14, -3.8)
@@ -196,7 +196,7 @@ export function createCabin(group, track) {
   }
 
   return {
-    cabinLights, ambient, curtain, strip, headMesh, passengers,
+    cabinLights, ambient, curtain, strip, headMesh, passengers, stairwell,
     dusk, cityTurn, landing, runwayPos, runwaySpeed, rain, apron, walkers, tilt, drop, cruise, flow, reset,
   }
 }
