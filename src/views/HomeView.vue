@@ -1,4 +1,5 @@
 <script setup>
+import SC00 from '../sections/SC00.vue'
 import SC01 from '../sections/SC01.vue'
 import SC02 from '../sections/SC02.vue'
 import SC03 from '../sections/SC03.vue'
@@ -11,6 +12,7 @@ import SC06 from '../sections/SC06.vue'
 </script>
 
 <template>
+  <SC00 />
   <SC01 />
   <SC02 />
   <SC03 />

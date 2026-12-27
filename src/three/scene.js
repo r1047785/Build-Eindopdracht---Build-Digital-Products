@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { float, max, mix, mx_noise_float, pass, screenUV, smoothstep, time, uniform, vec2, vec3, vec4 } from 'three/tsl'
+import { createSc00 } from './sc00.js'
 import { createSc01 } from './sc01.js'
 import { createSc02 } from './sc02.js'
 import { createSc03 } from './sc03.js'
@@ -29,6 +30,7 @@ export function createScene(canvas) {
   const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.05, 200)
   scene.add(camera)
 
+  const sc00 = createSc00(scene)
   const sc01 = createSc01(scene)
   const sc02 = createSc02(scene)
   const sc03 = createSc03(scene, sc02.rig)
@@ -68,6 +70,8 @@ export function createScene(canvas) {
     const vh = window.innerHeight
     const el1 = document.getElementById('sc01')
     const el2 = document.getElementById('sc02')
+    const above1 = document.getElementById('sc00') && el1 ? Math.max(el1.getBoundingClientRect().top / vh, 0) : 0 // hoe ver SC 01 nog onder de bovenkant zit (1 = SC 00 vult het scherm)
+    const onSc00 = above1 > 0.4 // daartussen wissel je in het zwart van SC 00 naar SC 01
     const el3 = document.getElementById('sc03')
     const rect2 = el2?.getBoundingClientRect()
     const el3b = document.getElementById('sc03b')
@@ -91,7 +95,8 @@ export function createScene(canvas) {
     const inCabin = onSc02 || onSc03 || onSc03b || onSc03c || onSc03d || onSc04
     sc05.reset()
     sc04.reset() // deur dicht, trapopgang terug, geen mist: SC 04 zet ze daarna zelf weer goed
-    sc01.group.visible = !!el1 && !inCabin
+    sc00.group.visible = onSc00
+    sc01.group.visible = !!el1 && !inCabin && !onSc00
     sc02.group.visible = inCabin // de cabine loopt door in 3A tot en met SC 04
     sc03.group.visible = onSc03 || onSc03b || onSc03c || onSc03d || onSc04
     sc03b.group.visible = onSc03b || onSc03c || onSc03d || onSc04 // geld en parachutes blijven naast je liggen
@@ -105,10 +110,14 @@ export function createScene(canvas) {
     lift.value = 0
     camera.fov = 45 // 3A zoomt in; elke andere scène begint weer op 45
     camera.updateProjectionMatrix()
-    if (sc01.group.visible) {
+    const black = sc00.blackout(timer.getElapsed()) // loopt ook door als SC 01 al in beeld is
+    if (onSc00) {
+      sc00.update(timer.getElapsed(), camera)
+      fade.value = clamp01((1 - above1) / 0.6)
+    } else if (sc01.group.visible) {
       flash.value = sc01.update(sectionProgress(el1), timer.getElapsed(), camera)
       // Zodra #sc01 wegscrolt, vloeiend naar zwart richting #sc02
-      fade.value = clamp01(1 - el1.getBoundingClientRect().bottom / vh)
+      fade.value = Math.max(clamp01(1 - el1.getBoundingClientRect().bottom / vh), above1 / 0.4)
     } else if (onSc02) {
       alarm.value = sc02.update(sectionProgress(el2), timer.getElapsed(), camera)
       // Uit het zwart opkomen over de eerste halve schermhoogte; geen fade aan het eind, 3A loopt door
@@ -146,6 +155,7 @@ export function createScene(canvas) {
       alarm.value = sc04.update(onSc05 ? 1 : sectionProgress(el4), timer.getElapsed(), camera)
       if (onSc05) alarm.value = sc05.update(sectionProgress(el5), timer.getElapsed(), camera)
     }
+    fade.value = Math.max(fade.value, black)
     pipeline.render()
   })
 
@@ -154,6 +164,7 @@ export function createScene(canvas) {
       renderer.setAnimationLoop(null)
       window.removeEventListener('resize', onResize)
       timer.dispose()
+      sc00.dispose()
       sc01.dispose()
       sc02.dispose()
       sc03.dispose()
