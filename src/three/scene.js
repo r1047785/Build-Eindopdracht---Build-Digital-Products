@@ -9,6 +9,7 @@ import { createSc03c } from './sc03c.js'
 import { createSc03d } from './sc03d.js'
 import { createSc04 } from './sc04.js'
 import { createSc05 } from './sc05.js'
+import { createSc06, SC06_FOREST } from './sc06.js'
 import { sectionProgress } from './scroll.js'
 
 const clamp01 = (v) => Math.min(Math.max(v, 0), 1)
@@ -39,6 +40,7 @@ export function createScene(canvas) {
   const sc03d = createSc03d(scene, sc02.rig) // na 3B: Mucklow staat dan in de rig
   const sc04 = createSc04(scene, sc02.rig) // na 3B en 3D: geld, parachutes en de achterdeur staan dan in de rig
   const sc05 = createSc05(scene, sc02.rig) // na SC 04: parachute, stuurlijnen en regen staan dan in de rig
+  const sc06 = createSc06(scene) // een eigen bos, ver onder de kaart
 
   // Filmlook in TSL: korrel, vignet, bliksemflits, rode alarmtint en faden tussen scènes
   const flash = uniform(0)
@@ -85,6 +87,10 @@ export function createScene(canvas) {
     const rect4 = el4?.getBoundingClientRect()
     const el5 = document.getElementById('sc05')
     const rect5 = el5?.getBoundingClientRect()
+    const el6 = document.getElementById('sc06')
+    const onSc06 = !!el6 && el6.getBoundingClientRect().top <= 0 // SC 06 begint op het eindbeeld van SC 05
+    const p6 = onSc06 ? sectionProgress(el6) : 0
+    const inForest = onSc06 && p6 >= SC06_FOREST // daarna sta je in het bos: de vorige scènes gaan weg
     const onSc05 = !!rect5 && rect5.top <= 0 // SC 05 loopt verder op het eindbeeld van SC 04; onSc04 blijft dan ook waar
     const onSc04 = !!rect4 && rect4.top <= 0 // SC 04 neemt over op exact het eindbeeld van 3D
     const onSc03d = !onSc04 && !!rect3d && rect3d.top <= 0 // 3D neemt over op exact het eindbeeld van 3C
@@ -93,6 +99,7 @@ export function createScene(canvas) {
     const onSc03 = !onSc04 && !onSc03d && !onSc03c && !onSc03b && !!rect3 && rect3.top <= 0 // 3A neemt over op exact het eindbeeld van SC 02
     const onSc02 = !onSc03 && !onSc03b && !onSc03c && !onSc03d && !onSc04 && !!rect2 && rect2.top <= 0 // SC 02 neemt over zodra #sc02 de bovenkant raakt
     const inCabin = onSc02 || onSc03 || onSc03b || onSc03c || onSc03d || onSc04
+    sc06.reset()
     sc05.reset()
     sc04.reset() // deur dicht, trapopgang terug, geen mist: SC 04 zet ze daarna zelf weer goed
     sc00.group.visible = onSc00
@@ -104,6 +111,8 @@ export function createScene(canvas) {
     sc03d.group.visible = onSc03d || onSc04 // de achterdeur met het rode lampje
     sc04.group.visible = onSc04
     sc05.group.visible = onSc05
+    if (inForest) for (const sc of [sc00, sc01, sc02, sc03, sc03b, sc03c, sc03d, sc04, sc05]) sc.group.visible = false
+    sc06.group.visible = inForest
     flash.value = 0
     alarm.value = 0
     fade.value = 0
@@ -111,7 +120,9 @@ export function createScene(canvas) {
     camera.fov = 45 // 3A zoomt in; elke andere scène begint weer op 45
     camera.updateProjectionMatrix()
     const black = sc00.blackout(timer.getElapsed()) // loopt ook door als SC 01 al in beeld is
-    if (onSc00) {
+    if (inForest) {
+      fade.value = sc06.update(p6, timer.getElapsed(), camera) // zet ook zijn eigen mist
+    } else if (onSc00) {
       sc00.update(timer.getElapsed(), camera)
       fade.value = clamp01((1 - above1) / 0.6)
     } else if (sc01.group.visible) {
@@ -154,6 +165,7 @@ export function createScene(canvas) {
       sc03d.update(1, timer.getElapsed(), camera)
       alarm.value = sc04.update(onSc05 ? 1 : sectionProgress(el4), timer.getElapsed(), camera)
       if (onSc05) alarm.value = sc05.update(sectionProgress(el5), timer.getElapsed(), camera)
+      if (onSc06) fade.value = sc06.descend(p6, camera) // de camera zakt naar de rode markering
     }
     fade.value = Math.max(fade.value, black)
     pipeline.render()
@@ -173,6 +185,7 @@ export function createScene(canvas) {
       sc03d.dispose()
       sc04.dispose()
       sc05.dispose()
+      sc06.dispose()
       pipeline.dispose()
       renderer.dispose()
     },

@@ -10,7 +10,7 @@ const lerp = (a, b, t) => a + (b - a) * t
 const phase = (p, from, to) => ease(clamp01((p - from) / (to - from)))
 
 export const FALL_SECONDS = 15
-const MAP_Y = -80 // net boven de boomtoppen van SC 04
+export const MAP_Y = -80 // net boven de boomtoppen van SC 04; SC 06 zakt naar deze hoogte
 const MAP_H = 30 // zuid → noord, in wereldeenheden
 const MAP_W = (MAP_H * (MAP_BOUNDS.lngMax - MAP_BOUNDS.lngMin) * Math.cos((45.825 * Math.PI) / 180)) / (MAP_BOUNDS.latMax - MAP_BOUNDS.latMin)
 const PITCH_START = Math.atan(0.7) // = kijkhoek van het eindbeeld van SC 04
