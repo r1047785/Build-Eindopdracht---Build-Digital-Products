@@ -9,6 +9,7 @@ import SC03D from '../sections/SC03D.vue'
 import SC04 from '../sections/SC04.vue'
 import SC05 from '../sections/SC05.vue'
 import SC06 from '../sections/SC06.vue'
+import SC07 from '../sections/SC07.vue'
 </script>
 
 <template>
@@ -22,4 +23,5 @@ import SC06 from '../sections/SC06.vue'
   <SC04 />
   <SC05 />
   <SC06 />
+  <SC07 />
 </template>

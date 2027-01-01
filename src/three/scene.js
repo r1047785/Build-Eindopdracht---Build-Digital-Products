@@ -9,7 +9,8 @@ import { createSc03c } from './sc03c.js'
 import { createSc03d } from './sc03d.js'
 import { createSc04 } from './sc04.js'
 import { createSc05 } from './sc05.js'
-import { createSc06, SC06_FOREST } from './sc06.js'
+import { createSc06, SC06_FOREST, SC06_READY } from './sc06.js'
+import { createSc07, sc07State } from './sc07.js'
 import { sectionProgress } from './scroll.js'
 
 const clamp01 = (v) => Math.min(Math.max(v, 0), 1)
@@ -41,6 +42,7 @@ export function createScene(canvas) {
   const sc04 = createSc04(scene, sc02.rig) // na 3B en 3D: geld, parachutes en de achterdeur staan dan in de rig
   const sc05 = createSc05(scene, sc02.rig) // na SC 04: parachute, stuurlijnen en regen staan dan in de rig
   const sc06 = createSc06(scene) // een eigen bos, ver onder de kaart
+  const sc07 = createSc07(scene, sc02.rig) // na SC 05: de kaart staat dan in de rig
 
   // Filmlook in TSL: korrel, vignet, bliksemflits, rode alarmtint en faden tussen scènes
   const flash = uniform(0)
@@ -89,7 +91,12 @@ export function createScene(canvas) {
     const rect5 = el5?.getBoundingClientRect()
     const el6 = document.getElementById('sc06')
     const onSc06 = !!el6 && el6.getBoundingClientRect().top <= 0 // SC 06 begint op het eindbeeld van SC 05
-    const p6 = onSc06 ? sectionProgress(el6) : 0
+    const el7 = document.getElementById('sc07')
+    const onSc07 = !!el7 && el7.getBoundingClientRect().top < -2 // net voorbij het einde van SC 06: tijdens het graven staat de pagina daar precies op
+    const p7 = onSc07 ? sectionProgress(el7) : 0
+    const onMap = onSc07 && sc07.enter(p7, timer.getElapsed()) // daarvoor stijg je nog op uit het bos
+    const nothingBuried = onSc07 && sc07State.phase === 'missing' // dan blijft het bos staan, zonder dat je er kunt lopen
+    const p6 = nothingBuried ? SC06_READY - 0.01 : onSc06 ? sectionProgress(el6) : 0
     const inForest = onSc06 && p6 >= SC06_FOREST // daarna sta je in het bos: de vorige scènes gaan weg
     const onSc05 = !!rect5 && rect5.top <= 0 // SC 05 loopt verder op het eindbeeld van SC 04; onSc04 blijft dan ook waar
     const onSc04 = !!rect4 && rect4.top <= 0 // SC 04 neemt over op exact het eindbeeld van 3D
@@ -99,6 +106,7 @@ export function createScene(canvas) {
     const onSc03 = !onSc04 && !onSc03d && !onSc03c && !onSc03b && !!rect3 && rect3.top <= 0 // 3A neemt over op exact het eindbeeld van SC 02
     const onSc02 = !onSc03 && !onSc03b && !onSc03c && !onSc03d && !onSc04 && !!rect2 && rect2.top <= 0 // SC 02 neemt over zodra #sc02 de bovenkant raakt
     const inCabin = onSc02 || onSc03 || onSc03b || onSc03c || onSc03d || onSc04
+    sc07.reset()
     sc06.reset()
     sc05.reset()
     sc04.reset() // deur dicht, trapopgang terug, geen mist: SC 04 zet ze daarna zelf weer goed
@@ -112,7 +120,8 @@ export function createScene(canvas) {
     sc04.group.visible = onSc04
     sc05.group.visible = onSc05
     if (inForest) for (const sc of [sc00, sc01, sc02, sc03, sc03b, sc03c, sc03d, sc04, sc05]) sc.group.visible = false
-    sc06.group.visible = inForest
+    sc06.group.visible = inForest && !onMap
+    sc07.group.visible = onMap
     flash.value = 0
     alarm.value = 0
     fade.value = 0
@@ -120,8 +129,11 @@ export function createScene(canvas) {
     camera.fov = 45 // 3A zoomt in; elke andere scène begint weer op 45
     camera.updateProjectionMatrix()
     const black = sc00.blackout(timer.getElapsed()) // loopt ook door als SC 01 al in beeld is
-    if (inForest) {
+    if (onMap) {
+      fade.value = sc07.update(p7, timer.getElapsed(), camera)
+    } else if (inForest) {
       fade.value = sc06.update(p6, timer.getElapsed(), camera) // zet ook zijn eigen mist
+      if (onSc07 && !nothingBuried) fade.value = sc07.rise(p7, camera) // de camera stijgt op van je graf
     } else if (onSc00) {
       sc00.update(timer.getElapsed(), camera)
       fade.value = clamp01((1 - above1) / 0.6)
@@ -186,6 +198,7 @@ export function createScene(canvas) {
       sc04.dispose()
       sc05.dispose()
       sc06.dispose()
+      sc07.dispose()
       pipeline.dispose()
       renderer.dispose()
     },

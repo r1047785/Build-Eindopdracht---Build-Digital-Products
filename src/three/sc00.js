@@ -3,6 +3,7 @@ import { color, dot, float, mix, mx_noise_float, smoothstep, texture, time, unif
 import { reactive, watch } from 'vue'
 import { drawAvatar } from '../data/avatars.js'
 import { getCase } from '../data/case.js'
+import { wrap } from './dossier.js'
 
 const RED = '#b3141b'
 const PAPER = '#e8e4da'
@@ -27,31 +28,6 @@ export const sc00State = reactive({
   phase: 'open',
   draft: { name: '', age: '', photo: null, avatar: 0, secret: '', ...getCase() },
 })
-
-/** Breekt tekst af op de breedte van het papier; te lange woorden worden gesplitst. */
-function wrap(c, text, width) {
-  const lines = []
-  for (const part of text.split('\n')) {
-    let line = ''
-    for (const word of part.split(' ')) {
-      let rest = word
-      if (line && c.measureText(`${line} ${rest}`).width <= width) {
-        line += ` ${rest}`
-        continue
-      }
-      if (line) lines.push(line)
-      while (rest.length > 1 && c.measureText(rest).width > width) {
-        let n = rest.length - 1
-        while (n > 1 && c.measureText(rest.slice(0, n)).width > width) n--
-        lines.push(rest.slice(0, n))
-        rest = rest.slice(n)
-      }
-      line = rest
-    }
-    lines.push(line)
-  }
-  return lines
-}
 
 /**
  * SC 00 — Jouw dossier. Een bureau in het donker met een open dossiermap; wat je typt, verschijnt op het papier.

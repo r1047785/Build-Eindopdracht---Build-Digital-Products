@@ -1,14 +1,13 @@
 import * as THREE from 'three/webgpu'
 import { color, distance, mix, mx_fractal_noise_float, mx_noise_float, positionWorld, positionLocal, smoothstep, step, texture, uniform, vec3 } from 'three/tsl'
 import { reactive } from 'vue'
-import { drawAvatar } from '../data/avatars.js'
 import { getBurial, latLngToMeters, metersToLatLng, saveBurial } from '../data/burial.js'
 import { getCase } from '../data/case.js'
 import { getLanding } from '../data/landing.js'
+import { createDossierPaper } from './dossier.js'
 import { MAP_Y } from './sc05.js'
 
 const RED = '#b3141b'
-const FONT = '"Special Elite", monospace'
 const clamp01 = (v) => Math.min(Math.max(v, 0), 1)
 const ease = (v) => v * v * (3 - 2 * v)
 const lerp = (a, b, t) => a + (b - a) * t
@@ -198,80 +197,14 @@ export function createSc06(scene) {
   box.add(base, lid)
   grave.add(box)
 
-  const paperCanvas = document.createElement('canvas')
-  paperCanvas.width = 600
-  paperCanvas.height = 848
-  const paperTex = track(new THREE.CanvasTexture(paperCanvas))
-  paperTex.colorSpace = THREE.SRGBColorSpace
-  paperTex.anisotropy = 8
+  const dossierPaper = track(createDossierPaper())
   // Niet belicht: de zaklamp zou het papier van zo dichtbij uitbranden. paperLight dimt het als het in de doos zakt.
   const paperLight = uniform(0.85)
   const paperMat = track(new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }))
-  paperMat.colorNode = texture(paperTex).rgb.mul(paperLight)
+  paperMat.colorNode = texture(dossierPaper.texture).rgb.mul(paperLight)
   const paperGeo = track(new THREE.PlaneGeometry(0.21, 0.297))
   const paper = new THREE.Mesh(paperGeo, paperMat)
   group.add(paper)
-
-  let disposed = false
-  let drawnFor = ''
-  function drawDossier(dossier) {
-    const key = JSON.stringify(dossier)
-    if (key === drawnFor) return
-    drawnFor = key
-    const c = paperCanvas.getContext('2d')
-    const paint = (photo) => {
-      if (disposed || drawnFor !== key) return
-      c.fillStyle = '#e8e4da'
-      c.fillRect(0, 0, 600, 848)
-      c.fillStyle = '#141414'
-      c.textBaseline = 'alphabetic'
-      c.font = `40px ${FONT}`
-      c.fillText('CASE FILE', 48, 84)
-      c.fillStyle = RED
-      c.font = `24px ${FONT}`
-      c.fillText('FLIGHT 305', 420, 84)
-      c.fillRect(48, 104, 504, 3)
-      if (photo) c.drawImage(photo, 48, 136, 210, 210)
-      else {
-        c.save()
-        c.beginPath()
-        c.rect(48, 136, 210, 210) // de schouders lopen anders onder het vak uit
-        c.clip()
-        c.translate(48, 136)
-        drawAvatar(c, dossier.avatar ?? 0, 210)
-        c.restore()
-      }
-      c.fillStyle = '#141414'
-      c.font = `22px ${FONT}`
-      c.fillText('NAAM', 290, 170)
-      c.fillText('LEEFTIJD', 290, 270)
-      c.font = `34px ${FONT}`
-      c.fillText(dossier.name, 290, 212, 262)
-      c.fillText(String(dossier.age), 290, 312)
-      c.font = `22px ${FONT}`
-      c.fillText('GEHEIM', 48, 400)
-      let size = 32
-      let lines
-      do {
-        c.font = `${size}px ${FONT}`
-        lines = wrap(c, dossier.secret, 504)
-        size -= 2
-      } while (lines.length * (size + 2) * 1.35 > 380 && size > 12)
-      lines.forEach((line, i) => c.fillText(line, 48, 448 + i * (size + 2) * 1.35))
-      paperTex.needsUpdate = true
-    }
-    if (!dossier.photo) return paint(null)
-    const image = new Image()
-    image.onload = () => paint(image)
-    image.onerror = () => paint(null)
-    image.src = dossier.photo
-  }
-  document.fonts?.load(`40px ${FONT}`).then(() => {
-    if (disposed || !drawnFor) return
-    const dossier = JSON.parse(drawnFor)
-    drawnFor = ''
-    drawDossier(dossier)
-  }).catch(() => {})
 
   // --- Invoer: klik of tik om te lopen, pijltjes/WASD, de zaklamp volgt je muis of vinger ---
   const keys = new Set()
@@ -513,7 +446,7 @@ export function createSc06(scene) {
       sc06State.phase = 'missing'
       return
     }
-    drawDossier(dossier)
+    dossierPaper.draw(dossier)
     const burial = getBurial()
     if (burial && !buried) {
       const { east, north } = latLngToMeters(landing, burial)
@@ -641,7 +574,6 @@ export function createSc06(scene) {
     update,
     reset,
     dispose() {
-      disposed = true
       listen(false)
       if (scene.fog === fog) scene.fog = null
       scene.background = sky
@@ -668,18 +600,4 @@ function mulberry32(seed) {
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296
   }
-}
-
-function wrap(c, text, width) {
-  const lines = []
-  let line = ''
-  for (const word of String(text).split(/\s+/)) {
-    const next = line ? `${line} ${word}` : word
-    if (line && c.measureText(next).width > width) {
-      lines.push(line)
-      line = word
-    } else line = next
-  }
-  if (line) lines.push(line)
-  return lines
 }
