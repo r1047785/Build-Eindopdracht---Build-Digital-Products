@@ -28,3 +28,18 @@ html {
 html::-webkit-scrollbar {
   display: none;
 }
+
+/* Teksten verdwijnen met een korte fade op hun plaats (<Transition name="text">) */
+.text-leave-active {
+  transition: opacity 0.4s;
+}
+
+.text-leave-to {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .text-leave-active {
+    transition: none;
+  }
+}

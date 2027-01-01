@@ -3,8 +3,9 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { sc07State, SC07_READY } from '../three/sc07.js'
 import { sectionProgress } from '../three/scroll.js'
 
-// De slotzin neemt het eindbeeld van SC06.vue over en wordt bij het opstijgen weer "ontypt"
-const OPENING = { text: 'Je geheim ligt begraven. Nu de geheimen van de anderen.', out: [0.03, 0.14] }
+// De slotzin neemt het eindbeeld van SC06.vue over en verdwijnt bij het opstijgen
+const OPENING = 'Je geheim ligt begraven. Nu de geheimen van de anderen.'
+const OPENING_UNTIL = 0.1
 const ENDING = 'Alle geheimen zijn opgegraven. Alleen dat van Cooper niet.'
 const ENDING_SECONDS = 2.4
 const LEVELS = ['IJSKOUD', 'KOUD', 'LAUW', 'WARM', 'HEET']
@@ -23,12 +24,7 @@ const ready = computed(() => progress.value >= SC07_READY)
 const digging = computed(() => phase.value === 'digging')
 const searching = computed(() => phase.value === 'searching' || digging.value)
 
-const opening = computed(() => {
-  if (phase.value === 'missing') return ''
-  const [from, to] = OPENING.out
-  const t = 1 - clamp01((progress.value - from) / (to - from))
-  return OPENING.text.slice(0, Math.ceil(OPENING.text.length * t))
-})
+const opening = computed(() => phase.value !== 'missing' && progress.value < OPENING_UNTIL)
 
 // --- Het slotbeeld typt zich ---
 const endT = ref(0)
@@ -112,12 +108,14 @@ onBeforeUnmount(() => {
 <template>
   <section id="sc07" ref="section" class="scene" data-scene="SC07">
     <div v-show="active" class="stage">
+      <Transition name="text">
+        <p v-if="opening" class="type sub">{{ OPENING }}</p>
+      </Transition>
+
       <div v-if="phase === 'missing'" class="notice" role="status">
         <p>Je hebt nog niets begraven. Pas daarna kun je de geheimen van anderen zoeken.</p>
         <a href="#sc06" @click.prevent="backToForest">Begraaf eerst je geheim</a>
       </div>
-
-      <p v-else-if="opening" class="type sub">{{ opening }}</p>
 
       <template v-else-if="ready">
         <div v-if="phase === 'failed'" class="notice" role="alert">
