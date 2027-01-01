@@ -20,7 +20,7 @@ De site gebruikt standaard de API op `http://localhost:3000/api/v1`. Wil je een 
 
 ## Online zetten
 
-De site staat op Vercel. Elke merge naar `main` komt vanzelf online.
+De site staat op Vercel: <https://mysterie-dan-cooper.vercel.app>. Elke merge naar `main` komt vanzelf online.
 
 1. Importeer deze repository op Vercel. Vite wordt automatisch herkend.
 2. Zet bij Environment Variables `VITE_API_URL` op het adres van de online API, met `/api/v1` erachter.
