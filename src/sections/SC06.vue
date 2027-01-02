@@ -1,11 +1,12 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { createTyper } from '../components/StoryText.vue'
 import { sc05State } from '../three/sc05.js'
 import { sc06State, SC06_FOREST, SC06_READY } from '../three/sc06.js'
 import { sectionProgress } from '../three/scroll.js'
 
-// from/to: wanneer de tekst getypt wordt; out: wanneer ze weer "ontypt" wordt
-const INTRO = { text: 'Cooper verdween met zijn geheim. Nu begraaf jij het jouwe.', from: 0.4, to: 0.6, out: [0.72, 0.8] }
+// from/to: wanneer de tekst getypt wordt; until: wanneer ze verdwijnt
+const INTRO = { text: 'Cooper verdween met zijn geheim. Nu begraaf jij het jouwe.', from: 0.4, to: 0.6, until: 0.74 }
 const ENDING = 'Je geheim ligt begraven. Nu de geheimen van de anderen.'
 const ENDING_SECONDS = 2.2
 
@@ -22,13 +23,8 @@ const choosing = computed(() => sc06State.phase === 'choosing')
 const digging = computed(() => sc06State.phase === 'digging')
 const buried = computed(() => sc06State.phase === 'buried')
 
-const intro = computed(() => {
-  const p = progress.value
-  let t = clamp01((p - INTRO.from) / (INTRO.to - INTRO.from))
-  if (!buried.value) t = Math.min(t, 1 - clamp01((p - INTRO.out[0]) / (INTRO.out[1] - INTRO.out[0])))
-  else t = 0 // al begraven: meteen het eindbeeld
-  return { t, typed: INTRO.text.slice(0, Math.ceil(INTRO.text.length * t)), done: t >= 1 }
-})
+const typeIntro = createTyper()
+const intro = computed(() => (buried.value ? null : typeIntro(INTRO, progress.value))) // al begraven: meteen het eindbeeld
 
 const coords = computed(() => {
   const { lat, lng } = sc06State
@@ -191,9 +187,11 @@ onBeforeUnmount(() => {
       <template v-else>
         <p v-if="ready || buried || digging" class="type coords" aria-label="Coördinaten van je plek">{{ coords }}</p>
 
-        <p v-if="intro.t > 0" class="type sub">
-          {{ intro.typed }}<span v-if="!intro.done" class="caret">_</span>
-        </p>
+        <Transition name="text">
+          <p v-if="intro" class="type sub">
+            {{ intro.typed }}<span v-if="!intro.done" class="caret">_</span>
+          </p>
+        </Transition>
 
         <div v-if="choosing && ready" class="controls">
           <button

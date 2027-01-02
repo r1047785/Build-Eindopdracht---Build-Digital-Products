@@ -1,4 +1,5 @@
 <script setup>
+import ScrollHint from '../components/ScrollHint.vue'
 import SC00 from '../sections/SC00.vue'
 import SC01 from '../sections/SC01.vue'
 import SC02 from '../sections/SC02.vue'
@@ -24,4 +25,5 @@ import SC07 from '../sections/SC07.vue'
   <SC05 />
   <SC06 />
   <SC07 />
+  <ScrollHint />
 </template>

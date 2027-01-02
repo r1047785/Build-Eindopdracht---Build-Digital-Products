@@ -1,15 +1,19 @@
 <script setup>
 import { onMounted, onBeforeUnmount, ref } from 'vue'
+import { startSmoothScroll } from './smoothScroll.js'
 import { createScene } from './three/scene.js'
 
 const canvas = ref(null)
 let scene = null
+let stopSmoothScroll = null
 
 onMounted(() => {
   scene = createScene(canvas.value)
+  stopSmoothScroll = startSmoothScroll()
 })
 
 onBeforeUnmount(() => {
+  stopSmoothScroll?.()
   scene?.dispose()
   scene = null
 })
